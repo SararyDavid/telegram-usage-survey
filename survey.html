@@ -1,0 +1,2092 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Office Check-In Survey</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SheetJS for real .xlsx Excel export -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          boxShadow: {
+            'card-active': '0 26px 52px -12px rgba(28, 25, 23, 0.12), 0 6px 20px -4px rgba(28, 25, 23, 0.05)',
+            'card-stack': '0 10px 24px -8px rgba(28, 25, 23, 0.07)',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f6f5f2;
+      background-image: radial-gradient(#d6d3cd 0.95px, transparent 0.95px);
+      background-size: 22px 22px;
+      -webkit-tap-highlight-color: transparent;
+      overflow-x: hidden;
+    }
+
+    body.min-h-screen {
+      min-height: 100vh;
+      min-height: 100dvh;
+    }
+
+    #activePhysicalCard {
+      touch-action: pan-y;
+    }
+
+    @media (max-width: 420px) {
+      #loggedCountLabel,
+      #hudCounterPill svg:last-child {
+        display: none;
+      }
+
+      #hudCounterPill {
+        padding-left: 0.65rem;
+        padding-right: 0.65rem;
+      }
+    }
+
+    @media (max-height: 500px) {
+      #responsesDrawer {
+        overflow-y: auto;
+      }
+
+      #responsesDrawerDescription,
+      #responsesDrawerSummary {
+        display: none;
+      }
+
+      #responsesListContainer {
+        flex: 1 0 8rem;
+      }
+    }
+
+    /* ============================================================
+       PHYSICAL STATIONERY CARD DEAL & RETURN PHYSICS
+       ============================================================ */
+    @keyframes cardDealOut {
+      0% {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+      }
+      100% {
+        opacity: 0;
+        transform: translate3d(-114%, -28px, 0) rotate(-7.5deg) scale(0.93);
+      }
+    }
+
+    @keyframes cardDealIn {
+      0% {
+        opacity: 0.2;
+        transform: translate3d(0, 34px, 0) rotate(2.2deg) scale(0.94);
+      }
+      100% {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+      }
+    }
+
+    @keyframes cardReturnOut {
+      0% {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+      }
+      100% {
+        opacity: 0;
+        transform: translate3d(0, 36px, 0) rotate(2.4deg) scale(0.93);
+      }
+    }
+
+    @keyframes cardReturnIn {
+      0% {
+        opacity: 0;
+        transform: translate3d(-110%, -24px, 0) rotate(-7deg) scale(0.95);
+      }
+      100% {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+      }
+    }
+
+    .card-deal-out {
+      animation: cardDealOut 0.27s cubic-bezier(0.32, 0, 0.67, 0) forwards;
+      pointer-events: none;
+    }
+
+    .card-deal-in {
+      animation: cardDealIn 0.42s cubic-bezier(0.22, 1.18, 0.36, 1) forwards;
+    }
+
+    .card-return-out {
+      animation: cardReturnOut 0.25s cubic-bezier(0.32, 0, 0.67, 0) forwards;
+      pointer-events: none;
+    }
+
+    .card-return-in {
+      animation: cardReturnIn 0.42s cubic-bezier(0.22, 1.18, 0.36, 1) forwards;
+    }
+
+    /* Stack layers underneath reacting smoothly */
+    @keyframes stackSettle1 {
+      0% { transform: translateY(6px) scale(0.985) rotate(-0.9deg); }
+      60% { transform: translateY(-2px) scale(1.004) rotate(0.35deg); }
+      100% { transform: translateY(0) scale(1) rotate(-0.4deg); }
+    }
+
+    @keyframes stackSettle2 {
+      0% { transform: translateY(8px) scale(0.97) rotate(1.1deg); }
+      65% { transform: translateY(-1px) scale(1.002) rotate(-0.25deg); }
+      100% { transform: translateY(0) scale(1) rotate(0.5deg); }
+    }
+
+    .stack-resting-1 { transform: rotate(-0.4deg); }
+    .stack-resting-2 { transform: rotate(0.5deg); }
+
+    .stack-bounce-1 {
+      animation: stackSettle1 0.44s cubic-bezier(0.22, 1.18, 0.36, 1) forwards;
+    }
+
+    .stack-bounce-2 {
+      animation: stackSettle2 0.48s cubic-bezier(0.22, 1.18, 0.36, 1) forwards;
+    }
+
+    @keyframes badgePulse {
+      0% { transform: scale(1); }
+      40% { transform: scale(1.08); background-color: #ecfdf5; border-color: #10b981; color: #065f46; }
+      100% { transform: scale(1); }
+    }
+
+    .pulse-saved {
+      animation: badgePulse 0.55s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    @keyframes drawCheck {
+      0% { stroke-dashoffset: 48; opacity: 0; }
+      30% { opacity: 1; }
+      100% { stroke-dashoffset: 0; opacity: 1; }
+    }
+
+    @keyframes popCircle {
+      0% { transform: scale(0.6); opacity: 0; }
+      70% { transform: scale(1.08); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    .animate-circle-pop {
+      animation: popCircle 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    .animate-check-draw {
+      stroke-dasharray: 48;
+      stroke-dashoffset: 48;
+      animation: drawCheck 0.48s 0.16s cubic-bezier(0.65, 0, 0.35, 1) forwards;
+    }
+
+    @keyframes drawerSlideIn {
+      from { transform: translateX(100%); }
+      to { transform: translateX(0); }
+    }
+
+    .drawer-enter {
+      animation: drawerSlideIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #d6d3cd; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #a8a29e; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col text-stone-900 selection:bg-indigo-100 selection:text-indigo-900">
+
+  <!-- Clean, Uncluttered Top Bar -->
+  <header class="sticky top-0 z-30 bg-[#f6f5f2]/85 backdrop-blur-md border-b border-stone-200/80">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <!-- Friendly Staff-Facing Title -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shadow-indigo-600/20 shrink-0">
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+        </div>
+        <div class="truncate">
+          <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-stone-900 leading-tight">Office Check-In</h1>
+          <p class="text-[11px] text-stone-500 hidden sm:block">Quick 30-second team &amp; device survey</p>
+        </div>
+      </div>
+
+      <!-- Discreet Organizer Controls -->
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" id="hudCounterPill" onclick="openResponsesDrawer()"
+          aria-label="Open collected responses"
+          class="group inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-bold bg-white hover:bg-stone-50 text-stone-700 border border-stone-200/90 shadow-2xs transition active:scale-95">
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          <span id="loggedCountText"><span id="loggedCountLabel">Responses </span>(<span id="loggedCountNumber">0</span>)</span>
+          <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-stone-400 group-hover:text-stone-700 transition"></i>
+        </button>
+
+        <button type="button" onclick="exportToExcel()" title="Download Excel (.xlsx)" aria-label="Export responses to Excel"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/90 active:scale-95 transition">
+          <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i>
+          <span class="hidden sm:inline">Export Excel</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div id="storageWarning" role="alert" class="hidden max-w-5xl mx-auto w-full px-4 pt-3">
+    <p class="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-800">
+      The shared survey is unavailable. Do not collect responses until the connection is restored.
+    </p>
+  </div>
+
+  <div id="surveyAccessGate" class="fixed inset-0 z-[70] flex items-center justify-center bg-stone-900/45 backdrop-blur-sm p-4">
+    <form id="surveyPinForm" class="w-full max-w-sm rounded-3xl bg-white p-6 sm:p-8 shadow-2xl">
+      <div class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-4">
+        <i data-lucide="lock-keyhole" class="w-6 h-6"></i>
+      </div>
+      <h2 class="text-xl font-extrabold text-stone-900">HQ Staff Survey</h2>
+      <p class="text-sm text-stone-500 mt-1 mb-5">Enter the survey access code provided by the organizer.</p>
+      <label for="surveyPinInput" class="block text-xs font-bold text-stone-600 mb-1.5">Survey access code</label>
+      <input id="surveyPinInput" type="password" required autocomplete="one-time-code"
+        class="w-full px-4 py-3.5 rounded-2xl border border-stone-300 focus:border-indigo-600 focus:ring-4 focus:ring-indigo-600/10 focus:outline-none text-base font-semibold" />
+      <p id="surveyPinError" role="alert" class="hidden text-sm font-semibold text-rose-700 mt-3"></p>
+      <button id="surveyPinSubmit" type="submit"
+        class="w-full mt-5 py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition active:scale-[0.98]">
+        Open Survey
+      </button>
+    </form>
+  </div>
+
+  <div id="adminLoginDialog" class="fixed inset-0 z-[80] hidden items-center justify-center bg-stone-900/45 backdrop-blur-sm p-4">
+    <form id="adminLoginForm" class="w-full max-w-sm rounded-3xl bg-white p-6 sm:p-8 shadow-2xl">
+      <div class="flex items-start justify-between gap-3 mb-4">
+        <div>
+          <h2 class="text-xl font-extrabold text-stone-900">Organizer Access</h2>
+          <p class="text-sm text-stone-500 mt-1">Sign in to view and manage saved responses.</p>
+        </div>
+        <button id="cancelAdminLogin" type="button" class="p-2 -mr-2 -mt-2 rounded-xl text-stone-500 hover:bg-stone-100" aria-label="Cancel">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <label for="adminPasswordInput" class="block text-xs font-bold text-stone-600 mb-1.5">Organizer password</label>
+      <input id="adminPasswordInput" type="password" required autocomplete="current-password"
+        class="w-full px-4 py-3.5 rounded-2xl border border-stone-300 focus:border-indigo-600 focus:ring-4 focus:ring-indigo-600/10 focus:outline-none text-base font-semibold" />
+      <p id="adminLoginError" role="alert" class="hidden text-sm font-semibold text-rose-700 mt-3"></p>
+      <button id="adminLoginSubmit" type="submit"
+        class="w-full mt-5 py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition active:scale-[0.98]">
+        Sign In
+      </button>
+    </form>
+  </div>
+
+  <!-- Gentle Toast Notification -->
+  <div id="toastBanner" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 translate-y-3 transition-all duration-300">
+    <div class="px-4 py-2.5 rounded-full bg-stone-900/95 backdrop-blur text-white text-xs sm:text-sm font-semibold shadow-xl border border-stone-700/60 flex items-center gap-2">
+      <span id="toastIcon">✅</span>
+      <span id="toastLabel">Saved</span>
+    </div>
+  </div>
+
+  <!-- Main Physical Flashcard Deck Stage -->
+  <main class="flex-1 flex flex-col items-center justify-center px-4 py-6 sm:py-10">
+    <div class="w-full max-w-[530px] relative select-none" id="deckStage">
+
+      <!-- Layered Stationery Card Stack Underneath -->
+      <div id="stackLayer2" aria-hidden="true"
+        class="stack-resting-2 absolute inset-x-7 -bottom-4 h-20 bg-white/75 rounded-[28px] border border-stone-200/80 shadow-card-stack transition-opacity duration-300 pointer-events-none"></div>
+      <div id="stackLayer1" aria-hidden="true"
+        class="stack-resting-1 absolute inset-x-3.5 -bottom-2 h-20 bg-white/95 rounded-[28px] border border-stone-200/95 shadow-card-stack transition-opacity duration-300 pointer-events-none"></div>
+
+      <!-- Active Foreground Flashcard -->
+      <div id="activePhysicalCard"
+        class="relative z-10 bg-white rounded-[28px] border border-stone-200/95 shadow-card-active overflow-hidden will-change-transform">
+
+        <!-- Editing Saved Response Banner (Only shown when editing an existing response) -->
+        <div id="editingModeBanner" class="hidden px-6 sm:px-8 py-2.5 bg-amber-500 text-white flex items-center justify-between gap-2 text-xs font-bold">
+          <div class="flex items-center gap-2 truncate">
+            <i data-lucide="pencil" class="w-3.5 h-3.5 shrink-0"></i>
+            <span>Updating response for:</span>
+            <span id="editingTargetName" class="underline truncate"></span>
+          </div>
+          <button type="button" onclick="cancelEditDeckMode()" class="px-2.5 py-1 rounded-lg bg-amber-600/80 hover:bg-amber-700 text-[11px] shrink-0 transition">
+            Cancel
+          </button>
+        </div>
+
+        <!-- Card Progress & Step Header -->
+        <div id="cardDeckHeader" class="px-6 sm:px-8 pt-6 pb-2">
+          <div class="flex items-center justify-between gap-2 mb-2.5">
+            <span id="stepCounterText" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide uppercase bg-indigo-50 text-indigo-700">
+              Step 1 of 3
+            </span>
+            <span id="activeDeptChip" class="hidden inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-stone-100 text-stone-700 border border-stone-200/80"></span>
+          </div>
+          <!-- Smooth Progress Track -->
+          <div class="w-full h-1.5 bg-stone-100 rounded-full overflow-hidden">
+            <div id="deckProgressBar" class="h-full bg-indigo-600 rounded-full transition-all duration-300 ease-out" style="width: 33%"></div>
+          </div>
+        </div>
+
+        <!-- Active Card Content Viewport -->
+        <div id="flashcardBody" class="px-6 sm:px-8 pt-4 pb-7 sm:pb-8 select-text">
+          <!-- Rendered dynamically -->
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Subtle Friendly Swipe Hint -->
+    <div id="swipeHintFooter" class="mt-8 flex items-center justify-center gap-2 text-xs text-stone-400 font-medium">
+      <i data-lucide="hand" class="w-3.5 h-3.5"></i>
+      <span>Tip: Swipe left to continue, right to go back</span>
+    </div>
+  </main>
+
+  <!-- Slide-Over Responses Drawer (For Organizer Review, Live Editing & Excel Export) -->
+  <div id="responsesDrawerBackdrop" class="fixed inset-0 z-40 hidden bg-stone-900/35 backdrop-blur-xs transition-opacity" onclick="closeResponsesDrawer()"></div>
+
+  <aside id="responsesDrawer" class="fixed top-0 right-0 bottom-0 z-50 hidden w-full max-w-3xl bg-white shadow-2xl border-l border-stone-200 flex flex-col">
+    <!-- Drawer Header -->
+    <div class="px-5 sm:px-6 py-4 border-b border-stone-200 bg-[#faf9f6] flex items-center justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <h2 class="text-base sm:text-lg font-extrabold text-stone-900">Collected Responses</h2>
+          <span id="drawerCountBadge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-700">0</span>
+          <span class="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-full">● Live Saved</span>
+        </div>
+        <p id="responsesDrawerDescription" class="text-xs text-stone-500 mt-0.5">Edit any entry live, re-open in cards, or download your Excel sheet.</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button type="button" onclick="exportToExcel()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition">
+          <i data-lucide="download" class="w-3.5 h-3.5"></i>
+          <span>Export .xlsx</span>
+        </button>
+        <button type="button" onclick="adminLogout()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-stone-600 hover:bg-stone-200/80 transition">
+          <i data-lucide="lock" class="w-3.5 h-3.5"></i>
+          <span>Lock</span>
+        </button>
+        <button type="button" onclick="closeResponsesDrawer()" class="p-2 rounded-xl text-stone-500 hover:bg-stone-200/80 transition" aria-label="Close">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Real-Time Summary Strip -->
+    <div id="responsesDrawerSummary" class="px-5 sm:px-6 py-3 bg-white border-b border-stone-100 grid grid-cols-3 gap-2.5 text-center text-xs">
+      <div class="p-2.5 rounded-2xl bg-stone-50 border border-stone-200/70">
+        <div class="text-[11px] font-medium text-stone-500">Total Staff</div>
+        <div id="drawerStatTotal" class="font-extrabold text-stone-900 text-base mt-0.5">0</div>
+      </div>
+      <div class="p-2.5 rounded-2xl bg-sky-50/70 border border-sky-200/70">
+        <div class="text-[11px] font-medium text-sky-700">Telegram on PC</div>
+        <div id="drawerStatTg" class="font-extrabold text-sky-900 text-base mt-0.5">0</div>
+      </div>
+      <div class="p-2.5 rounded-2xl bg-amber-50/70 border border-amber-200/70">
+        <div class="text-[11px] font-medium text-amber-700">Company Phone</div>
+        <div id="drawerStatPhone" class="font-extrabold text-amber-900 text-base mt-0.5">0</div>
+      </div>
+    </div>
+
+    <!-- Search, Filter & Clear Controls -->
+    <div class="px-5 sm:px-6 py-3 border-b border-stone-100 bg-white flex flex-wrap items-center justify-between gap-2">
+      <div class="relative flex-1 min-w-[180px]">
+        <i data-lucide="search" class="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+        <input type="text" id="drawerSearchInput" oninput="renderResponsesList()" placeholder="Search name, role, or computer ID..."
+          class="w-full pl-9 pr-3.5 py-2 rounded-xl border border-stone-200 focus:border-indigo-500 focus:outline-none text-xs sm:text-sm bg-stone-50 focus:bg-white transition" />
+      </div>
+
+      <select id="drawerDeptFilter" onchange="renderResponsesList()"
+        class="px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-xs font-semibold text-stone-700 focus:border-indigo-500 outline-none">
+        <option value="ALL">All Departments</option>
+      </select>
+
+      <button type="button" onclick="showClearConfirmation()" class="px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-rose-200/80 transition">
+        Clear All
+      </button>
+    </div>
+
+    <!-- Inline Confirmation Banner -->
+    <div id="clearConfirmBanner" class="hidden px-5 sm:px-6 py-3 bg-rose-50 border-b border-rose-200 flex flex-wrap items-center justify-between gap-2">
+      <span class="text-xs font-semibold text-rose-800">Delete all saved responses permanently? Download Excel first!</span>
+      <div class="flex items-center gap-2">
+        <button type="button" onclick="hideClearConfirmation()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-stone-700 border border-stone-300">Cancel</button>
+        <button type="button" onclick="executeClearAll()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-600 text-white">Delete All</button>
+      </div>
+    </div>
+
+    <!-- Responses List -->
+    <div id="responsesListContainer" class="flex-1 overflow-y-auto p-5 sm:p-6 space-y-3.5 bg-[#faf9f6]">
+      <!-- Populated dynamically -->
+    </div>
+  </aside>
+
+  <script>
+    /**
+     * Office Check-In Survey
+     * Warm, staff-friendly flashcard experience with zero IT jargon,
+     * conditional company-phone branching, physical card animations,
+     * shared PostgreSQL storage, organizer editing, and .xlsx Excel export.
+     */
+
+    let recordsCache = [];
+    let recordsLoaded = false;
+    let surveyAuthenticated = false;
+    let adminAuthenticated = false;
+    let databaseUnavailable = false;
+    let lastWriteSucceeded = true;
+    let pendingSubmissionKey = null;
+    let isSavingResponse = false;
+    let adminWriteQueue = Promise.resolve();
+
+    // Exact departments that have company phones
+    const PHONE_DEPTS = ['HR', 'Marketing', 'Sales', 'Customer Service'];
+
+    // Staff-friendly department list (NO IT department!)
+    const DEPARTMENT_LIST = [
+      { name: 'HR', phoneEnabled: true, icon: 'users', accent: 'bg-rose-50 text-rose-600 border-rose-200/80' },
+      { name: 'Marketing', phoneEnabled: true, icon: 'megaphone', accent: 'bg-amber-50 text-amber-600 border-amber-200/80' },
+      { name: 'Sales', phoneEnabled: true, icon: 'briefcase', accent: 'bg-emerald-50 text-emerald-600 border-emerald-200/80' },
+      { name: 'Customer Service', phoneEnabled: true, icon: 'headphones', accent: 'bg-sky-50 text-sky-600 border-sky-200/80' },
+      { name: 'Finance & Accounting', phoneEnabled: false, icon: 'calculator', accent: 'bg-indigo-50 text-indigo-600 border-indigo-200/80' },
+      { name: 'Operations', phoneEnabled: false, icon: 'layers', accent: 'bg-purple-50 text-purple-600 border-purple-200/80' },
+      { name: 'Administration', phoneEnabled: false, icon: 'building-2', accent: 'bg-stone-100 text-stone-600 border-stone-200/80' },
+      { name: 'Management', phoneEnabled: false, icon: 'award', accent: 'bg-orange-50 text-orange-600 border-orange-200/80' }
+    ];
+
+    // Multi-select friendly pills for Card 3B (PC Telegram purpose)
+    const PC_TELEGRAM_PILLS = [
+      'Team & Group Chats',
+      'Talking with Clients',
+      'Suppliers & Partners',
+      'Sending Work Files',
+      'Daily Updates'
+    ];
+
+    // Multi-select friendly pills for Card 4B (Company Phone purpose)
+    const PHONE_PURPOSE_PILLS = [
+      'Calling Clients',
+      'Customer Support',
+      'Team Coordination',
+      'Social Media / Marketing',
+      'HR / Recruiting'
+    ];
+
+    // Reactive App State
+    let state = createEmptyDraft();
+    let activeCard = 'CARD_1';
+    let isAnimatingCard = false;
+    let showOtherInput = false;
+    let inlineEditingRecordId = null;
+
+    function createEmptyDraft() {
+      return {
+        editingRecordId: null,
+        department: '',
+        fullName: '',
+        position: '',
+        deviceType: 'Laptop',
+        deviceId: '',
+        pcTelegram: '', // 'Yes' | 'No'
+        pcTelegramPills: [],
+        pcTelegramNote: '',
+        usesCompanyPhone: '', // 'Yes' | 'No' | 'N/A (Dept)'
+        phoneAccount: '',
+        phonePurposePills: [],
+        phonePurposeNote: ''
+      };
+    }
+
+    function hasCompanyPhoneBranch(dept) {
+      return PHONE_DEPTS.some((d) => d.toLowerCase() === (dept || '').trim().toLowerCase());
+    }
+
+    /* ============================================================
+       SHARED POSTGRESQL DATA STORE
+       ============================================================ */
+    function showStorageWarning(message) {
+      const warning = document.getElementById('storageWarning');
+      if (!warning) return;
+      warning.firstElementChild.textContent = message;
+      warning.classList.remove('hidden');
+    }
+
+    function clearStorageWarning() {
+      const warning = document.getElementById('storageWarning');
+      if (warning) warning.classList.add('hidden');
+    }
+
+    function loadRecords() {
+      return recordsCache;
+    }
+
+    async function apiRequest(path, options = {}) {
+      const response = await fetch(path, {
+        credentials: 'same-origin',
+        ...options,
+        headers: {
+          ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+          ...(options.headers || {})
+        }
+      });
+      const body = response.status === 204 ? null : await response.json().catch(() => null);
+      if (!response.ok) {
+        const error = new Error(body && body.error ? body.error : `Request failed (${response.status})`);
+        error.status = response.status;
+        throw error;
+      }
+      return body;
+    }
+
+    function reportApiFailure(error, context) {
+      console.error(context, error);
+      lastWriteSucceeded = false;
+      databaseUnavailable = true;
+      showStorageWarning('The shared database could not be reached. Do not collect or edit responses until the connection is restored.');
+      triggerToast(error.message || 'The server could not confirm this request. Please retry.', '⚠️');
+    }
+
+    function syncAllViews(pulse = false, reRenderSheet = true) {
+      const records = loadRecords();
+      const total = records.length;
+      const tgCount = records.filter((r) => r.pcTelegram === 'Yes').length;
+      const phoneCount = records.filter((r) => r.usesCompanyPhone === 'Yes').length;
+
+      document.getElementById('loggedCountNumber').textContent = total;
+
+      if (pulse) {
+        const pill = document.getElementById('hudCounterPill');
+        pill.classList.remove('pulse-saved');
+        void pill.offsetWidth;
+        pill.classList.add('pulse-saved');
+      }
+
+      document.getElementById('drawerCountBadge').textContent = total;
+      document.getElementById('drawerStatTotal').textContent = total;
+      document.getElementById('drawerStatTg').textContent = tgCount;
+      document.getElementById('drawerStatPhone').textContent = phoneCount;
+
+      updateDrawerDeptFilterOptions(records);
+
+      if (reRenderSheet && !document.getElementById('responsesDrawer').classList.contains('hidden')) {
+        renderResponsesList();
+      }
+    }
+
+    async function refreshPublicStats(afterWrite = false) {
+      try {
+        const stats = await apiRequest('/api/stats');
+        document.getElementById('loggedCountNumber').textContent = stats.total;
+      } catch (error) {
+        if (afterWrite) {
+          console.error('Response saved, but the shared response count could not be refreshed', error);
+          showStorageWarning('The change was saved, but the response count did not refresh. Reopen the organizer list to verify it.');
+          triggerToast('Saved; response count could not refresh.', '⚠️');
+        } else {
+          reportApiFailure(error, 'Failed to load shared response count');
+        }
+      }
+    }
+
+    async function refreshAdminResponses() {
+      try {
+        recordsCache = await apiRequest('/api/responses');
+        recordsLoaded = true;
+        databaseUnavailable = false;
+        lastWriteSucceeded = true;
+        clearStorageWarning();
+        syncAllViews(false, false);
+        return true;
+      } catch (error) {
+        if (error.status === 401) {
+          adminAuthenticated = false;
+          showAdminLogin();
+        }
+        reportApiFailure(error, 'Failed to load shared responses');
+        return false;
+      }
+    }
+
+    async function submitSurveyPin(event) {
+      event.preventDefault();
+      const input = document.getElementById('surveyPinInput');
+      const errorText = document.getElementById('surveyPinError');
+      const button = document.getElementById('surveyPinSubmit');
+      errorText.classList.add('hidden');
+      button.disabled = true;
+      button.textContent = 'Checking...';
+
+      try {
+        await apiRequest('/api/survey/login', {
+          method: 'POST',
+          body: JSON.stringify({ pin: input.value })
+        });
+        await apiRequest('/api/health');
+        surveyAuthenticated = true;
+        document.getElementById('surveyAccessGate').classList.add('hidden');
+        input.value = '';
+        clearStorageWarning();
+        databaseUnavailable = false;
+        await refreshPublicStats();
+      } catch (error) {
+        errorText.textContent = error.message || 'Could not verify the access code.';
+        errorText.classList.remove('hidden');
+        input.select();
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Open Survey';
+      }
+    }
+
+    function showAdminLogin() {
+      const dialog = document.getElementById('adminLoginDialog');
+      dialog.classList.remove('hidden');
+      dialog.classList.add('flex');
+      document.getElementById('adminLoginError').classList.add('hidden');
+      document.getElementById('adminPasswordInput').focus();
+    }
+
+    function hideAdminLogin() {
+      const dialog = document.getElementById('adminLoginDialog');
+      dialog.classList.add('hidden');
+      dialog.classList.remove('flex');
+      document.getElementById('adminPasswordInput').value = '';
+    }
+
+    async function submitAdminPassword(event) {
+      event.preventDefault();
+      const input = document.getElementById('adminPasswordInput');
+      const errorText = document.getElementById('adminLoginError');
+      const button = document.getElementById('adminLoginSubmit');
+      errorText.classList.add('hidden');
+      button.disabled = true;
+      button.textContent = 'Signing in...';
+
+      try {
+        await apiRequest('/api/admin/login', {
+          method: 'POST',
+          body: JSON.stringify({ password: input.value })
+        });
+        adminAuthenticated = true;
+        hideAdminLogin();
+        await openResponsesDrawer();
+      } catch (error) {
+        errorText.textContent = error.message || 'Could not sign in.';
+        errorText.classList.remove('hidden');
+        input.select();
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Sign In';
+      }
+    }
+
+    async function adminLogout() {
+      await adminWriteQueue;
+      try {
+        await apiRequest('/api/admin/logout', { method: 'POST' });
+        adminAuthenticated = false;
+        recordsLoaded = false;
+        recordsCache = [];
+        closeResponsesDrawer();
+        await refreshPublicStats();
+      } catch (error) {
+        reportApiFailure(error, 'Failed to lock organizer access');
+      }
+    }
+
+    /* ============================================================
+       TOAST FEEDBACK
+       ============================================================ */
+    let toastTimeout = null;
+    function triggerToast(message, icon = '✅') {
+      const banner = document.getElementById('toastBanner');
+      document.getElementById('toastLabel').textContent = message;
+      document.getElementById('toastIcon').textContent = icon;
+      banner.classList.remove('opacity-0', 'translate-y-3');
+      banner.classList.add('opacity-100', 'translate-y-0');
+
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        banner.classList.remove('opacity-100', 'translate-y-0');
+        banner.classList.add('opacity-0', 'translate-y-3');
+      }, 2400);
+    }
+
+    /* ============================================================
+       PHYSICAL CARD DEALING & RETURNING TRANSITIONS
+       ============================================================ */
+    function animateStackBounce() {
+      const s1 = document.getElementById('stackLayer1');
+      const s2 = document.getElementById('stackLayer2');
+      s1.classList.remove('stack-bounce-1');
+      s2.classList.remove('stack-bounce-2');
+      void s1.offsetWidth;
+      s1.classList.add('stack-bounce-1');
+      s2.classList.add('stack-bounce-2');
+    }
+
+    function navigateCard(nextCard, dir = 'forward') {
+      if (isAnimatingCard) return;
+      isAnimatingCard = true;
+
+      const cardEl = document.getElementById('activePhysicalCard');
+      cardEl.style.transform = '';
+      cardEl.style.transition = '';
+
+      const outClass = dir === 'forward' ? 'card-deal-out' : 'card-return-out';
+      const inClass = dir === 'forward' ? 'card-deal-in' : 'card-return-in';
+
+      cardEl.classList.remove('card-deal-out', 'card-deal-in', 'card-return-out', 'card-return-in');
+      cardEl.classList.add(outClass);
+
+      setTimeout(() => {
+        activeCard = nextCard;
+        renderDeckContent();
+        animateStackBounce();
+
+        cardEl.classList.remove(outClass);
+        cardEl.classList.add(inClass);
+
+        // Auto-focus primary text field smoothly after card lands
+        setTimeout(() => {
+          cardEl.classList.remove(inClass);
+          isAnimatingCard = false;
+          const autoFocusEl = cardEl.querySelector('[data-autofocus="true"]');
+          if (autoFocusEl && window.innerWidth >= 640) {
+            autoFocusEl.focus();
+          }
+        }, 420);
+      }, 220);
+    }
+
+    /* ============================================================
+       TOUCH / POINTER DRAG-TO-TILT & SWIPE NAVIGATION
+       ============================================================ */
+    function initPhysicalCardDrag() {
+      const cardEl = document.getElementById('activePhysicalCard');
+      let startX = 0;
+      let startY = 0;
+      let currentDX = 0;
+      let dragging = false;
+
+      cardEl.addEventListener('pointerdown', (e) => {
+        const tag = e.target.tagName.toLowerCase();
+        if (['input', 'textarea', 'select', 'button', 'label'].includes(tag) || e.target.closest('button, label, input')) {
+          return;
+        }
+        if (isAnimatingCard || activeCard === 'CARD_1' || activeCard === 'CARD_THANK_YOU') return;
+
+        dragging = true;
+        startX = e.clientX;
+        startY = e.clientY;
+        currentDX = 0;
+        cardEl.style.transition = 'none';
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+
+        if (Math.abs(dy) > Math.abs(dx) && Math.abs(dx) < 12) {
+          dragging = false;
+          cardEl.style.transform = '';
+          return;
+        }
+
+        currentDX = Math.max(-140, Math.min(140, dx));
+        const rotateDeg = currentDX * 0.045;
+        cardEl.style.transform = `translate3d(${currentDX}px, ${Math.abs(currentDX) * 0.05}px, 0) rotate(${rotateDeg}deg)`;
+      });
+
+      window.addEventListener('pointerup', () => {
+        if (!dragging) return;
+        dragging = false;
+        cardEl.style.transition = 'transform 0.32s cubic-bezier(0.22, 1.18, 0.36, 1)';
+        cardEl.style.transform = '';
+
+        if (currentDX > 90) {
+          triggerBackForCurrentCard();
+        } else if (currentDX < -90) {
+          triggerForwardForCurrentCard();
+        }
+      });
+
+      window.addEventListener('pointercancel', () => {
+        if (!dragging) return;
+        dragging = false;
+        cardEl.style.transition = 'transform 0.32s cubic-bezier(0.22, 1.18, 0.36, 1)';
+        cardEl.style.transform = '';
+      });
+    }
+
+    function triggerForwardForCurrentCard() {
+      switch (activeCard) {
+        case 'CARD_2':
+        case 'CARD_3B':
+        case 'CARD_4B': {
+          const form = document.querySelector('#activePhysicalCard form');
+          if (form) form.requestSubmit();
+          break;
+        }
+        case 'CARD_3':
+          if (state.pcTelegram) selectPcTelegram(state.pcTelegram);
+          break;
+        case 'CARD_4':
+          if (state.usesCompanyPhone) selectCompanyPhone(state.usesCompanyPhone);
+          break;
+      }
+    }
+
+    function triggerBackForCurrentCard() {
+      switch (activeCard) {
+        case 'CARD_2': navigateCard('CARD_1', 'backward'); break;
+        case 'CARD_3': navigateCard('CARD_2', 'backward'); break;
+        case 'CARD_3B': navigateCard('CARD_3', 'backward'); break;
+        case 'CARD_4': navigateCard(state.pcTelegram === 'Yes' ? 'CARD_3B' : 'CARD_3', 'backward'); break;
+        case 'CARD_4B': navigateCard('CARD_4', 'backward'); break;
+      }
+    }
+
+    /* ============================================================
+       DYNAMIC STEP CALCULATION & CARD CHROME
+       ============================================================ */
+    function getDynamicStepMeta() {
+      const phoneDept = hasCompanyPhoneBranch(state.department);
+      const sequence = ['CARD_1', 'CARD_2', 'CARD_3'];
+      if (state.pcTelegram === 'Yes') sequence.push('CARD_3B');
+      if (phoneDept) {
+        sequence.push('CARD_4');
+        if (state.usesCompanyPhone === 'Yes') sequence.push('CARD_4B');
+      }
+
+      const idx = sequence.indexOf(activeCard);
+      const currentStep = idx >= 0 ? idx + 1 : 1;
+      const totalSteps = sequence.length;
+      const percent = Math.round((currentStep / totalSteps) * 100);
+
+      return { currentStep, totalSteps, percent };
+    }
+
+    function updateDeckChrome() {
+      const header = document.getElementById('cardDeckHeader');
+      const editBanner = document.getElementById('editingModeBanner');
+      const stack1 = document.getElementById('stackLayer1');
+      const stack2 = document.getElementById('stackLayer2');
+      const stepText = document.getElementById('stepCounterText');
+      const progressBar = document.getElementById('deckProgressBar');
+      const deptChip = document.getElementById('activeDeptChip');
+      const swipeHint = document.getElementById('swipeHintFooter');
+
+      if (state.editingRecordId && activeCard !== 'CARD_THANK_YOU') {
+        editBanner.classList.remove('hidden');
+        document.getElementById('editingTargetName').textContent = state.fullName || 'Saved Entry';
+      } else {
+        editBanner.classList.add('hidden');
+      }
+
+      if (activeCard === 'CARD_THANK_YOU') {
+        header.classList.add('hidden');
+        stack1.classList.add('opacity-0');
+        stack2.classList.add('opacity-0');
+        swipeHint.classList.add('opacity-0');
+        return;
+      }
+
+      header.classList.remove('hidden');
+      stack1.classList.remove('opacity-0');
+      stack2.classList.remove('opacity-0');
+      swipeHint.classList.toggle('opacity-0', activeCard === 'CARD_1');
+
+      if (state.department) {
+        deptChip.textContent = state.department;
+        deptChip.classList.remove('hidden');
+      } else {
+        deptChip.classList.add('hidden');
+      }
+
+      const meta = getDynamicStepMeta();
+      stepText.textContent = `Step ${meta.currentStep} of ${meta.totalSteps}`;
+      progressBar.style.width = `${meta.percent}%`;
+    }
+
+    function renderDeckContent() {
+      updateDeckChrome();
+      const body = document.getElementById('flashcardBody');
+
+      switch (activeCard) {
+        case 'CARD_1': body.innerHTML = buildCard1(); break;
+        case 'CARD_2': body.innerHTML = buildCard2(); break;
+        case 'CARD_3': body.innerHTML = buildCard3(); break;
+        case 'CARD_3B': body.innerHTML = buildCard3B(); break;
+        case 'CARD_4': body.innerHTML = buildCard4(); break;
+        case 'CARD_4B': body.innerHTML = buildCard4B(); break;
+        case 'CARD_THANK_YOU': body.innerHTML = buildThankYouCard(); break;
+      }
+
+      if (typeof lucide !== 'undefined') {
+        lucide.createIcons();
+      }
+    }
+
+    /* ==================== CARD 1: DEPARTMENT SELECTION ==================== */
+    function buildCard1() {
+      const cardsHtml = DEPARTMENT_LIST.map((dept) => {
+        const selected = state.department === dept.name;
+        return `
+          <button type="button" onclick="pickDepartment('${dept.name}')"
+            class="group relative text-left p-4 rounded-2xl border transition-all duration-150 active:scale-[0.97] flex flex-col justify-between min-h-[88px]
+            ${selected
+              ? 'border-indigo-600 bg-indigo-50/70 ring-2 ring-indigo-600/20'
+              : 'border-stone-200/90 hover:border-indigo-400 hover:bg-stone-50/80 bg-white shadow-2xs'}">
+            <div class="w-9 h-9 rounded-xl border ${dept.accent} flex items-center justify-center mb-2.5 group-hover:scale-105 transition-transform">
+              <i data-lucide="${dept.icon}" class="w-4 h-4"></i>
+            </div>
+            <span class="font-bold text-sm text-stone-900 group-hover:text-indigo-700 leading-snug">${dept.name}</span>
+          </button>
+        `;
+      }).join('');
+
+      return `
+        <div>
+          <h2 class="text-2xl font-extrabold tracking-tight text-stone-900">Which team are you in?</h2>
+          <p class="text-sm text-stone-500 mt-1 mb-5">Tap your department below to get started.</p>
+
+          <div class="grid grid-cols-2 gap-2.5 sm:gap-3">
+            ${cardsHtml}
+          </div>
+
+          <div class="mt-3.5">
+            ${!showOtherInput ? `
+              <button type="button" onclick="toggleOtherDeptInput(true)"
+                class="w-full py-3.5 px-4 rounded-2xl border border-dashed border-stone-300 hover:border-indigo-400 hover:bg-indigo-50/30 text-stone-600 hover:text-indigo-700 font-semibold text-sm flex items-center justify-center gap-2 transition active:scale-[0.99]">
+                <i data-lucide="plus" class="w-4 h-4"></i>
+                <span>Other Department</span>
+              </button>
+            ` : `
+              <form onsubmit="confirmOtherDept(event)" class="flex gap-2">
+                <input type="text" id="otherDeptField" placeholder="Type your department..." required autofocus
+                  class="flex-1 px-4 py-3 rounded-2xl border-2 border-indigo-500 focus:outline-none text-sm font-semibold bg-white" />
+                <button type="submit" class="px-5 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-xs transition">
+                  Next &rarr;
+                </button>
+              </form>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    function pickDepartment(name) {
+      state.department = name;
+      showOtherInput = false;
+      navigateCard('CARD_2', 'forward');
+    }
+
+    function toggleOtherDeptInput(val) {
+      showOtherInput = val;
+      renderDeckContent();
+    }
+
+    function confirmOtherDept(e) {
+      e.preventDefault();
+      const val = document.getElementById('otherDeptField').value.trim();
+      if (!val) return;
+      state.department = val;
+      showOtherInput = false;
+      navigateCard('CARD_2', 'forward');
+    }
+
+    /* ==================== CARD 2: ABOUT YOU & YOUR DEVICE ==================== */
+    function buildCard2() {
+      const laptopActive = state.deviceType === 'Laptop';
+      const desktopActive = state.deviceType === 'Desktop Computer';
+
+      return `
+        <form onsubmit="handleCard2Submit(event)">
+          <h2 class="text-2xl font-extrabold tracking-tight text-stone-900">About You &amp; Your Device</h2>
+          <p class="text-sm text-stone-500 mt-1 mb-5">Tell us a bit about yourself and the computer you use.</p>
+
+          <div class="space-y-4">
+            <div>
+              <label for="fieldFullName" class="block text-xs font-bold text-stone-600 mb-1.5">What's your full name? *</label>
+              <input type="text" id="fieldFullName" data-autofocus="true" required placeholder="e.g., Dara Sok"
+                value="${escapeHtml(state.fullName)}"
+                class="w-full px-4 py-3.5 rounded-2xl border border-stone-300 focus:border-indigo-600 focus:ring-4 focus:ring-indigo-600/10 focus:outline-none text-base font-semibold text-stone-900 transition" />
+            </div>
+
+            <div>
+              <label for="fieldPosition" class="block text-xs font-bold text-stone-600 mb-1.5">Your position / job title *</label>
+              <input type="text" id="fieldPosition" required placeholder="e.g., Senior Sales Executive"
+                value="${escapeHtml(state.position)}"
+                class="w-full px-4 py-3.5 rounded-2xl border border-stone-300 focus:border-indigo-600 focus:ring-4 focus:ring-indigo-600/10 focus:outline-none text-base font-semibold text-stone-900 transition" />
+            </div>
+
+            <div>
+              <span class="block text-xs font-bold text-stone-600 mb-1.5">Which type of computer do you use? *</span>
+              <div class="grid grid-cols-2 gap-3">
+                <button type="button" onclick="chooseDeviceType('Laptop')"
+                  class="p-4 rounded-2xl border-2 transition-all active:scale-[0.97] flex items-center justify-center gap-2.5 font-bold text-sm
+                  ${laptopActive
+                    ? 'border-indigo-600 bg-indigo-50/80 text-indigo-900 shadow-2xs'
+                    : 'border-stone-200 bg-white text-stone-600 hover:border-stone-300'}">
+                  <i data-lucide="laptop" class="w-5 h-5 ${laptopActive ? 'text-indigo-600' : 'text-stone-400'}"></i>
+                  <span>Laptop</span>
+                </button>
+
+                <button type="button" onclick="chooseDeviceType('Desktop Computer')"
+                  class="p-4 rounded-2xl border-2 transition-all active:scale-[0.97] flex items-center justify-center gap-2.5 font-bold text-sm
+                  ${desktopActive
+                    ? 'border-indigo-600 bg-indigo-50/80 text-indigo-900 shadow-2xs'
+                    : 'border-stone-200 bg-white text-stone-600 hover:border-stone-300'}">
+                  <i data-lucide="monitor" class="w-5 h-5 ${desktopActive ? 'text-indigo-600' : 'text-stone-400'}"></i>
+                  <span>Desktop PC</span>
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label for="fieldDeviceId" class="block text-xs font-bold text-stone-600">Computer or Laptop ID *</label>
+                <span class="text-[11px] text-stone-400 font-medium">Check the sticker on your device</span>
+              </div>
+              <input type="text" id="fieldDeviceId" required placeholder="e.g., LP-042"
+                value="${escapeHtml(state.deviceId)}"
+                class="w-full px-4 py-3.5 rounded-2xl border border-stone-300 focus:border-indigo-600 focus:ring-4 focus:ring-indigo-600/10 focus:outline-none font-mono text-base font-bold uppercase tracking-wider text-stone-900 bg-stone-50/60 focus:bg-white transition" />
+            </div>
+          </div>
+
+          <div class="mt-7 pt-5 border-t border-stone-100 flex items-center justify-between gap-3">
+            <button type="button" onclick="navigateCard('CARD_1', 'backward')"
+              class="px-5 py-3.5 rounded-2xl font-bold text-sm text-stone-600 bg-stone-100 hover:bg-stone-200/80 transition active:scale-95">
+              &larr; Back
+            </button>
+            <button type="submit"
+              class="px-7 py-3.5 rounded-2xl font-bold text-sm text-white bg-indigo-600 hover:bg-indigo-700 shadow-md shadow-indigo-600/20 transition active:scale-95">
+              Continue &rarr;
+            </button>
+          </div>
+        </form>
+      `;
+    }
+
+    function chooseDeviceType(type) {
+      const nameEl = document.getElementById('fieldFullName');
+      const posEl = document.getElementById('fieldPosition');
+      const idEl = document.getElementById('fieldDeviceId');
+      if (nameEl) state.fullName = nameEl.value;
+      if (posEl) state.position = posEl.value;
+      if (idEl) state.deviceId = idEl.value;
+      state.deviceType = type;
+      renderDeckContent();
+    }
+
+    function handleCard2Submit(e) {
+      e.preventDefault();
+      state.fullName = document.getElementById('fieldFullName').value.trim();
+      state.position = document.getElementById('fieldPosition').value.trim();
+      state.deviceId = document.getElementById('fieldDeviceId').value.trim().toUpperCase();
+      if (!state.fullName || !state.position || !state.deviceId) return;
+      navigateCard('CARD_3', 'forward');
+    }
+
+    /* ==================== CARD 3: TELEGRAM ON YOUR WORK COMPUTER ==================== */
+    function buildCard3() {
+      return `
+        <div>
+          <div class="w-12 h-12 rounded-2xl bg-sky-50 border border-sky-200/80 text-sky-600 flex items-center justify-center mb-4">
+            <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/>
+            </svg>
+          </div>
+
+          <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight text-stone-900 leading-snug">
+            Do you use Telegram on this computer or laptop?
+          </h2>
+          <p class="text-sm text-stone-500 mt-1.5 mb-6">Either the desktop app or Telegram Web in your browser.</p>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <button type="button" onclick="selectPcTelegram('Yes')"
+              class="p-6 rounded-2xl border-2 text-left transition-all active:scale-[0.97] flex sm:flex-col items-center sm:items-start gap-4 sm:gap-3
+              ${state.pcTelegram === 'Yes'
+                ? 'border-indigo-600 bg-indigo-50/70 ring-2 ring-indigo-600/15'
+                : 'border-stone-200 hover:border-indigo-500 hover:bg-indigo-50/30 bg-white'}">
+              <span class="w-11 h-11 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                <i data-lucide="check" class="w-5 h-5 stroke-[2.8]"></i>
+              </span>
+              <div>
+                <div class="font-extrabold text-base text-stone-900">Yes, I use it</div>
+                <div class="text-xs text-stone-500 mt-0.5">Signed in on app or web</div>
+              </div>
+            </button>
+
+            <button type="button" onclick="selectPcTelegram('No')"
+              class="p-6 rounded-2xl border-2 text-left transition-all active:scale-[0.97] flex sm:flex-col items-center sm:items-start gap-4 sm:gap-3
+              ${state.pcTelegram === 'No'
+                ? 'border-indigo-600 bg-indigo-50/70 ring-2 ring-indigo-600/15'
+                : 'border-stone-200 hover:border-stone-400 hover:bg-stone-50 bg-white'}">
+              <span class="w-11 h-11 rounded-xl bg-stone-100 text-stone-600 flex items-center justify-center shrink-0">
+                <i data-lucide="x" class="w-5 h-5 stroke-[2.6]"></i>
+              </span>
+              <div>
+                <div class="font-extrabold text-base text-stone-900">No, I don't</div>
+                <div class="text-xs text-stone-500 mt-0.5">Not used on this computer</div>
+              </div>
+            </button>
+          </div>
+
+          <div class="mt-7 pt-5 border-t border-stone-100 flex items-center justify-between">
+            <button type="button" onclick="navigateCard('CARD_2', 'backward')"
+              class="px-5 py-3.5 rounded-2xl font-bold text-sm text-stone-600 bg-stone-100 hover:bg-stone-200/80 transition active:scale-95">
+              &larr; Back
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function selectPcTelegram(choice) {
+      state.pcTelegram = choice;
+      if (choice === 'Yes') {
+        navigateCard('CARD_3B', 'forward');
+      } else {
+        state.pcTelegramPills = [];
+        state.pcTelegramNote = '';
+        proceedAfterTelegramBranch();
+      }
+    }
+
+    function proceedAfterTelegramBranch() {
+      if (hasCompanyPhoneBranch(state.department)) {
+        navigateCard('CARD_4', 'forward');
+      } else {
+        state.usesCompanyPhone = 'N/A (Dept)';
+        state.phoneAccount = '';
+        state.phonePurposePills = [];
+        state.phonePurposeNote = '';
+        saveSurveyAndFinish();
+      }
+    }
+
+    /* ==================== CARD 3B: WHY DO YOU USE TELEGRAM ON YOUR COMPUTER? ==================== */
+    function buildCard3B() {
+      const isLastStep = !hasCompanyPhoneBranch(state.department);
+
+      const pillsHtml = PC_TELEGRAM_PILLS.map((pill) => {
+        const active = state.pcTelegramPills.includes(pill);
+        return `
+          <button type="button" onclick="toggleTelegramPill('${pill}')"
+            class="px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold border transition-all active:scale-95 inline-flex items-center gap-1.5
+            ${active
+              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+              : 'bg-stone-50 hover:bg-stone-100 text-stone-700 border-stone-200'}">
+            <span>${active ? '✓' : '+'}</span>
+            <span>${pill}</span>
+          </button>
+        `;
+      }).join('');
+
+      return `
+        <form onsubmit="handleCard3BSubmit(event)">
+          <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight text-stone-900">What do you use Telegram for on your computer?</h2>
+          <p class="text-sm text-stone-500 mt-1 mb-5">Tap all that apply or add a quick note below.</p>
+
+          <div class="flex flex-wrap gap-2 mb-5">
+            ${pillsHtml}
+          </div>
+
+          <div>
+            <label for="fieldTelegramNote" class="block text-xs font-bold text-stone-600 mb-1.5">Anything else? (Optional)</label>
+            <input type="text" id="fieldTelegramNote" placeholder="e.g., Coordinating with suppliers or sending invoices..."
+              value="${escapeHtml(state.pcTelegramNote)}"
+              class="w-full px-4 py-3.5 rounded-2xl border border-stone-300 focus:border-indigo-600 focus:ring-4 focus:ring-indigo-600/10 focus:outline-none text-sm font-medium transition" />
+          </div>
+
+          <div class="mt-7 pt-5 border-t border-stone-100 flex items-center justify-between gap-3">
+            <button type="button" onclick="navigateCard('CARD_3', 'backward')"
+              class="px-5 py-3.5 rounded-2xl font-bold text-sm text-stone-600 bg-stone-100 hover:bg-stone-200/80 transition active:scale-95">
+              &larr; Back
+            </button>
+            <button type="submit"
+              class="px-7 py-3.5 rounded-2xl font-bold text-sm text-white ${isLastStep ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20' : 'bg-indigo-600 hover:bg-indigo-700 shadow-indigo-600/20'} shadow-md transition active:scale-95">
+              ${isLastStep ? 'Finish & Submit ✓' : 'Continue &rarr;'}
+            </button>
+          </div>
+        </form>
+      `;
+    }
+
+    function toggleTelegramPill(pill) {
+      const noteEl = document.getElementById('fieldTelegramNote');
+      if (noteEl) state.pcTelegramNote = noteEl.value;
+
+      const idx = state.pcTelegramPills.indexOf(pill);
+      if (idx >= 0) {
+        state.pcTelegramPills.splice(idx, 1);
+      } else {
+        state.pcTelegramPills.push(pill);
+      }
+      renderDeckContent();
+    }
+
+    function handleCard3BSubmit(e) {
+      e.preventDefault();
+      state.pcTelegramNote = document.getElementById('fieldTelegramNote').value.trim();
+      if (state.pcTelegramPills.length === 0 && !state.pcTelegramNote) {
+        triggerToast('Please pick at least one reason or write a short note', '👆');
+        return;
+      }
+      proceedAfterTelegramBranch();
+    }
+
+    /* ==================== CARD 4: COMPANY PHONE CHECK (HR, MARKETING, SALES, CS) ==================== */
+    function buildCard4() {
+      const prevCard = state.pcTelegram === 'Yes' ? 'CARD_3B' : 'CARD_3';
+
+      return `
+        <div>
+          <div class="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200/80 text-amber-600 flex items-center justify-center mb-4">
+            <i data-lucide="smartphone" class="w-6 h-6"></i>
+          </div>
+
+          <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight text-stone-900 leading-snug">
+            Do you use a company-issued phone?
+          </h2>
+          <p class="text-sm text-stone-500 mt-1.5 mb-6">Any work mobile phone, company SIM card, or official account assigned to you.</p>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <button type="button" onclick="selectCompanyPhone('Yes')"
+              class="p-6 rounded-2xl border-2 text-left transition-all active:scale-[0.97] flex sm:flex-col items-center sm:items-start gap-4 sm:gap-3
+              ${state.usesCompanyPhone === 'Yes'
+                ? 'border-indigo-600 bg-indigo-50/70 ring-2 ring-indigo-600/15'
+                : 'border-stone-200 hover:border-indigo-500 hover:bg-indigo-50/30 bg-white'}">
+              <span class="w-11 h-11 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                <i data-lucide="check" class="w-5 h-5 stroke-[2.8]"></i>
+              </span>
+              <div>
+                <div class="font-extrabold text-base text-stone-900">Yes, I have one</div>
+                <div class="text-xs text-stone-500 mt-0.5">Company phone or work SIM</div>
+              </div>
+            </button>
+
+            <button type="button" onclick="selectCompanyPhone('No')"
+              class="p-6 rounded-2xl border-2 text-left transition-all active:scale-[0.97] flex sm:flex-col items-center sm:items-start gap-4 sm:gap-3
+              ${state.usesCompanyPhone === 'No'
+                ? 'border-indigo-600 bg-indigo-50/70 ring-2 ring-indigo-600/15'
+                : 'border-stone-200 hover:border-stone-400 hover:bg-stone-50 bg-white'}">
+              <span class="w-11 h-11 rounded-xl bg-stone-100 text-stone-600 flex items-center justify-center shrink-0">
+                <i data-lucide="x" class="w-5 h-5 stroke-[2.6]"></i>
+              </span>
+              <div>
+                <div class="font-extrabold text-base text-stone-900">No, I don't</div>
+                <div class="text-xs text-stone-500 mt-0.5">No company phone assigned</div>
+              </div>
+            </button>
+          </div>
+
+          <div class="mt-7 pt-5 border-t border-stone-100 flex items-center justify-between">
+            <button type="button" onclick="navigateCard('${prevCard}', 'backward')"
+              class="px-5 py-3.5 rounded-2xl font-bold text-sm text-stone-600 bg-stone-100 hover:bg-stone-200/80 transition active:scale-95">
+              &larr; Back
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function selectCompanyPhone(choice) {
+      state.usesCompanyPhone = choice;
+      if (choice === 'Yes') {
+        navigateCard('CARD_4B', 'forward');
+      } else {
+        state.phoneAccount = '';
+        state.phonePurposePills = [];
+        state.phonePurposeNote = '';
+        saveSurveyAndFinish();
+      }
+    }
+
+    /* ==================== CARD 4B: COMPANY PHONE DETAILS ==================== */
+    function buildCard4B() {
+      const pillsHtml = PHONE_PURPOSE_PILLS.map((pill) => {
+        const active = state.phonePurposePills.includes(pill);
+        return `
+          <button type="button" onclick="togglePhonePurposePill('${pill}')"
+            class="px-3.5 py-2 rounded-full text-xs font-bold border transition-all active:scale-95 inline-flex items-center gap-1.5
+            ${active
+              ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+              : 'bg-amber-50/70 hover:bg-amber-100/80 text-amber-900 border-amber-200'}">
+            <span>${active ? '✓' : '+'}</span>
+            <span>${pill}</span>
+          </button>
+        `;
+      }).join('');
+
+      return `
+        <form onsubmit="handleCard4BSubmit(event)">
+          <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight text-stone-900">Company Phone Details</h2>
+          <p class="text-sm text-stone-500 mt-1 mb-5">Which account or number is signed in, and what is it used for?</p>
+
+          <div class="space-y-4">
+            <div>
+              <label for="fieldPhoneAccount" class="block text-xs font-bold text-stone-600 mb-1.5">Phone Number or Account Name *</label>
+              <input type="text" id="fieldPhoneAccount" data-autofocus="true" required placeholder="e.g., 012-888-999 or @company_support"
+                value="${escapeHtml(state.phoneAccount)}"
+                class="w-full px-4 py-3.5 rounded-2xl border border-stone-300 focus:border-indigo-600 focus:ring-4 focus:ring-indigo-600/10 focus:outline-none text-sm sm:text-base font-semibold transition" />
+            </div>
+
+            <div>
+              <span class="block text-xs font-bold text-stone-600 mb-2">What is the phone mainly used for?</span>
+              <div class="flex flex-wrap gap-2 mb-3">
+                ${pillsHtml}
+              </div>
+              <input type="text" id="fieldPhonePurposeNote" placeholder="Additional details (optional)..."
+                value="${escapeHtml(state.phonePurposeNote)}"
+                class="w-full px-4 py-3 rounded-2xl border border-stone-300 focus:border-indigo-600 focus:outline-none text-sm font-medium transition" />
+            </div>
+          </div>
+
+          <div class="mt-7 pt-5 border-t border-stone-100 flex items-center justify-between gap-3">
+            <button type="button" onclick="navigateCard('CARD_4', 'backward')"
+              class="px-5 py-3.5 rounded-2xl font-bold text-sm text-stone-600 bg-stone-100 hover:bg-stone-200/80 transition active:scale-95">
+              &larr; Back
+            </button>
+            <button type="submit"
+              class="px-7 py-3.5 rounded-2xl font-bold text-sm text-white bg-emerald-600 hover:bg-emerald-700 shadow-md shadow-emerald-600/20 transition active:scale-95">
+              Finish &amp; Submit ✓
+            </button>
+          </div>
+        </form>
+      `;
+    }
+
+    function togglePhonePurposePill(pill) {
+      const accEl = document.getElementById('fieldPhoneAccount');
+      const noteEl = document.getElementById('fieldPhonePurposeNote');
+      if (accEl) state.phoneAccount = accEl.value;
+      if (noteEl) state.phonePurposeNote = noteEl.value;
+
+      const idx = state.phonePurposePills.indexOf(pill);
+      if (idx >= 0) {
+        state.phonePurposePills.splice(idx, 1);
+      } else {
+        state.phonePurposePills.push(pill);
+      }
+      renderDeckContent();
+    }
+
+    function handleCard4BSubmit(e) {
+      e.preventDefault();
+      state.phoneAccount = document.getElementById('fieldPhoneAccount').value.trim();
+      state.phonePurposeNote = document.getElementById('fieldPhonePurposeNote').value.trim();
+      if (!state.phoneAccount) return;
+      if (state.phonePurposePills.length === 0 && !state.phonePurposeNote) {
+        triggerToast('Please select a purpose or write a short note', '👆');
+        return;
+      }
+      saveSurveyAndFinish();
+    }
+
+    /* ============================================================
+       AUTO-SAVE & COMPLETION CARD ("THANK YOU FOR YOUR TIME!")
+       ============================================================ */
+    let lastCompletedRecordId = null;
+
+    async function saveSurveyAndFinish() {
+      if (isSavingResponse) return;
+      const tgReasons = [...state.pcTelegramPills];
+      if (state.pcTelegramNote) tgReasons.push(state.pcTelegramNote);
+
+      const phoneReasons = [...state.phonePurposePills];
+      if (state.phonePurposeNote) phoneReasons.push(state.phonePurposeNote);
+
+      const now = new Date();
+      const timestamp = now.toISOString().replace('T', ' ').slice(0, 16);
+      const recordId = state.editingRecordId || Date.now();
+      const updatingExisting = Boolean(state.editingRecordId);
+
+      const recordPayload = {
+        id: recordId,
+        timestamp,
+        fullName: state.fullName,
+        department: state.department,
+        position: state.position,
+        deviceType: state.deviceType,
+        deviceId: state.deviceId,
+        pcTelegram: state.pcTelegram,
+        pcTelegramReason: state.pcTelegram === 'Yes' ? tgReasons.join('; ') : '',
+        usesCompanyPhone: state.usesCompanyPhone,
+        phoneAccount: state.usesCompanyPhone === 'Yes' ? state.phoneAccount : '',
+        phoneReason: state.usesCompanyPhone === 'Yes' ? phoneReasons.join('; ') : ''
+      };
+
+      isSavingResponse = true;
+      try {
+        let savedRecord;
+        if (updatingExisting) {
+          savedRecord = await apiRequest(`/api/responses/${state.editingRecordId}`, {
+            method: 'PUT',
+            body: JSON.stringify(recordPayload)
+          });
+        } else {
+          if (!pendingSubmissionKey) pendingSubmissionKey = crypto.randomUUID();
+          savedRecord = await apiRequest('/api/responses', {
+            method: 'POST',
+            body: JSON.stringify({ ...recordPayload, submissionKey: pendingSubmissionKey })
+          });
+          pendingSubmissionKey = null;
+        }
+
+        databaseUnavailable = false;
+        lastWriteSucceeded = true;
+        clearStorageWarning();
+        if (adminAuthenticated) {
+          const existingIndex = recordsCache.findIndex((record) => record.id === savedRecord.id);
+          if (existingIndex >= 0) recordsCache[existingIndex] = savedRecord;
+          else recordsCache.push(savedRecord);
+          recordsLoaded = true;
+          syncAllViews(true, true);
+        } else {
+          await refreshPublicStats(true);
+        }
+
+        lastCompletedRecordId = savedRecord.id || recordId;
+        state.editingRecordId = null;
+        triggerToast(
+          `${updatingExisting ? 'Updated' : 'Saved'} response for ${recordPayload.fullName}`,
+          '✅'
+        );
+        navigateCard('CARD_THANK_YOU', 'forward');
+      } catch (error) {
+        reportApiFailure(error, 'Failed to save survey response');
+      } finally {
+        isSavingResponse = false;
+      }
+    }
+
+    function buildThankYouCard() {
+      return `
+        <div class="text-center py-6 sm:py-8">
+          <div class="w-20 h-20 mx-auto rounded-full bg-emerald-50 border-2 border-emerald-200 text-emerald-600 flex items-center justify-center mb-5 animate-circle-pop">
+            <svg class="w-10 h-10" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+              <path class="animate-check-draw" stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+            </svg>
+          </div>
+
+          <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-stone-900">Thank You for Your Time!</h2>
+          <p class="text-sm text-stone-500 mt-2 max-w-sm mx-auto leading-relaxed">
+            Thanks, <strong class="text-stone-800">${escapeHtml(state.fullName)}</strong>! Your response has been saved automatically.
+          </p>
+
+          <!-- Clean Summary Pill -->
+          <div class="mt-5 inline-flex flex-wrap items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-stone-50 border border-stone-200/90 text-xs">
+            <span class="font-semibold text-stone-700">${escapeHtml(state.department)}</span>
+            <span class="text-stone-300">&bull;</span>
+            <span class="font-mono font-bold text-indigo-600">${escapeHtml(state.deviceId)}</span>
+            <span class="text-stone-300">&bull;</span>
+            <span class="font-semibold text-stone-700">Telegram: ${escapeHtml(state.pcTelegram)}</span>
+          </div>
+
+          <div class="mt-8 space-y-2.5">
+            <button type="button" onclick="startNextStaffSurvey()"
+              class="w-full py-4 px-6 rounded-2xl font-extrabold text-base text-white bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-600/20 transition-all active:scale-[0.98] inline-flex items-center justify-center gap-2">
+              <span>Start Next Person &rarr;</span>
+            </button>
+
+            ${lastCompletedRecordId ? `
+              <div>
+                <button type="button" onclick="loadRecordIntoCardDeck(${lastCompletedRecordId})"
+                  class="text-xs font-semibold text-stone-400 hover:text-indigo-600 transition py-1.5">
+                  Made a typo? Edit my answers
+                </button>
+              </div>
+            ` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    function startNextStaffSurvey() {
+      state = createEmptyDraft();
+      lastCompletedRecordId = null;
+      pendingSubmissionKey = null;
+      showOtherInput = false;
+      navigateCard('CARD_1', 'forward');
+    }
+
+    function cancelEditDeckMode() {
+      state = createEmptyDraft();
+      showOtherInput = false;
+      navigateCard('CARD_1', 'backward');
+      triggerToast('Cancelled edit', 'ℹ️');
+    }
+
+    /* ============================================================
+       SLIDE-OVER RESPONSES DRAWER (REAL-TIME INLINE EDITING)
+       ============================================================ */
+    async function openResponsesDrawer() {
+      if (!adminAuthenticated) {
+        showAdminLogin();
+        return;
+      }
+
+      hideClearConfirmation();
+      if (!await refreshAdminResponses()) return;
+      renderResponsesList();
+      document.getElementById('responsesDrawerBackdrop').classList.remove('hidden');
+      const drawer = document.getElementById('responsesDrawer');
+      drawer.classList.remove('hidden');
+      drawer.classList.add('drawer-enter');
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    }
+
+    function closeResponsesDrawer() {
+      inlineEditingRecordId = null;
+      document.getElementById('responsesDrawerBackdrop').classList.add('hidden');
+      document.getElementById('responsesDrawer').classList.add('hidden');
+    }
+
+    function updateDrawerDeptFilterOptions(records) {
+      const select = document.getElementById('drawerDeptFilter');
+      if (!select) return;
+      const currentVal = select.value;
+      const uniqueDepts = Array.from(new Set(records.map((r) => r.department).filter(Boolean))).sort();
+
+      select.innerHTML = `<option value="ALL">All Departments (${records.length})</option>` +
+        uniqueDepts.map((d) => {
+          const cnt = records.filter((r) => r.department === d).length;
+          return `<option value="${escapeHtml(d)}">${escapeHtml(d)} (${cnt})</option>`;
+        }).join('');
+
+      if (uniqueDepts.includes(currentVal)) {
+        select.value = currentVal;
+      }
+    }
+
+    function renderResponsesList() {
+      const records = loadRecords();
+      const container = document.getElementById('responsesListContainer');
+      if (databaseUnavailable) {
+        container.innerHTML = `
+          <div class="text-center py-16 px-4">
+            <p class="font-bold text-rose-800 text-sm">Saved responses are unavailable</p>
+            <p class="text-xs text-stone-600 mt-1">The shared database is unavailable. Retry before making changes.</p>
+          </div>
+        `;
+        return;
+      }
+
+      const query = (document.getElementById('drawerSearchInput').value || '').trim().toLowerCase();
+      const deptFilter = document.getElementById('drawerDeptFilter').value || 'ALL';
+
+      const filtered = records.filter((rec) => {
+        const matchesDept = deptFilter === 'ALL' || rec.department === deptFilter;
+        const matchesQuery = !query ||
+          rec.fullName.toLowerCase().includes(query) ||
+          rec.department.toLowerCase().includes(query) ||
+          rec.deviceId.toLowerCase().includes(query) ||
+          rec.position.toLowerCase().includes(query);
+        return matchesDept && matchesQuery;
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-16 px-4">
+            <div class="text-3xl mb-2">📋</div>
+            <p class="font-bold text-stone-800 text-sm">${records.length === 0 ? 'No responses yet' : 'No matching responses'}</p>
+            <p class="text-xs text-stone-500 mt-1">${records.length === 0 ? 'Completed check-ins will appear here automatically.' : 'Try clearing your search or department filter.'}</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = filtered.slice().reverse().map((rec) => {
+        if (inlineEditingRecordId === rec.id) {
+          return buildInlineEditCardHtml(rec);
+        }
+
+        const phoneEligible = hasCompanyPhoneBranch(rec.department);
+
+        return `
+          <div class="p-4 rounded-2xl bg-white border border-stone-200/95 shadow-2xs hover:border-stone-300 transition">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="font-extrabold text-sm text-stone-900">${escapeHtml(rec.fullName)}</span>
+                  <span class="px-2 py-0.5 rounded-md font-mono text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/70">${escapeHtml(rec.deviceId)}</span>
+                </div>
+                <p class="text-xs text-stone-500 mt-0.5">${escapeHtml(rec.position)} &bull; <strong class="text-stone-700">${escapeHtml(rec.department)}</strong> (${escapeHtml(rec.deviceType)})</p>
+              </div>
+              <span class="font-mono text-[10px] text-stone-400 shrink-0">${escapeHtml(rec.timestamp)}</span>
+            </div>
+
+            <div class="mt-3 pt-2.5 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button type="button" onclick="quickTogglePcTelegram(${rec.id})" title="Click to toggle Telegram Yes/No"
+                  class="px-2.5 py-1 rounded-lg font-bold transition active:scale-95 ${rec.pcTelegram === 'Yes' ? 'bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100' : 'bg-stone-100 text-stone-600 border border-stone-200/70 hover:bg-stone-200/70'}">
+                  PC Telegram: ${escapeHtml(rec.pcTelegram)}
+                </button>
+
+                ${phoneEligible ? `
+                  <button type="button" onclick="quickToggleCompanyPhone(${rec.id})" title="Click to toggle Company Phone Yes/No"
+                    class="px-2.5 py-1 rounded-lg font-bold transition active:scale-95 ${rec.usesCompanyPhone === 'Yes' ? 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100' : 'bg-stone-100 text-stone-600 border border-stone-200/70 hover:bg-stone-200/70'}">
+                    Co. Phone: ${escapeHtml(rec.usesCompanyPhone)}
+                  </button>
+                ` : `
+                  <span class="px-2.5 py-1 rounded-lg font-semibold bg-stone-50 text-stone-400 border border-stone-200/60">
+                    Phone: N/A
+                  </span>
+                `}
+              </div>
+
+              <div class="flex items-center gap-1">
+                <button type="button" onclick="startInlineEdit(${rec.id})" class="px-2.5 py-1 rounded-lg font-bold text-indigo-600 hover:bg-indigo-50 transition">
+                  Edit
+                </button>
+                <button type="button" onclick="loadRecordIntoCardDeck(${rec.id})" class="px-2.5 py-1 rounded-lg font-bold text-stone-700 hover:bg-stone-100 transition" title="Re-open in flashcards">
+                  Cards &rarr;
+                </button>
+                <button type="button" onclick="deleteRecordById(${rec.id})" class="px-2 py-1 rounded-lg font-bold text-rose-600 hover:bg-rose-50 transition" title="Delete">
+                  ✕
+                </button>
+              </div>
+            </div>
+
+            ${rec.pcTelegramReason ? `<p class="mt-2 text-[11px] text-stone-600"><span class="font-semibold text-stone-700">Telegram Purpose:</span> ${escapeHtml(rec.pcTelegramReason)}</p>` : ''}
+            ${rec.phoneAccount ? `<p class="mt-1 text-[11px] text-stone-600"><span class="font-semibold text-stone-700">Phone Account:</span> ${escapeHtml(rec.phoneAccount)} ${rec.phoneReason ? `(${escapeHtml(rec.phoneReason)})` : ''}</p>` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function buildInlineEditCardHtml(rec) {
+      const phoneEligible = hasCompanyPhoneBranch(rec.department);
+
+      return `
+        <div class="p-4 sm:p-5 rounded-2xl bg-indigo-50/40 border-2 border-indigo-500 shadow-md space-y-3 text-xs">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-indigo-700 uppercase tracking-wide">● Live Editing Response</span>
+            <button type="button" onclick="stopInlineEdit()" class="px-3 py-1 rounded-lg font-bold bg-white text-stone-700 border border-stone-300 hover:bg-stone-100">
+              Done
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="block font-bold text-stone-600 mb-1">Full Name</label>
+              <input type="text" value="${escapeHtml(rec.fullName)}"
+                oninput="livePatchRecord(${rec.id}, 'fullName', this.value)"
+                class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white font-semibold text-stone-900 focus:border-indigo-600 outline-none" />
+            </div>
+            <div>
+              <label class="block font-bold text-stone-600 mb-1">Department</label>
+              <input type="text" value="${escapeHtml(rec.department)}"
+                onchange="livePatchRecord(${rec.id}, 'department', this.value, true)"
+                class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white font-semibold text-stone-900 focus:border-indigo-600 outline-none" />
+            </div>
+            <div>
+              <label class="block font-bold text-stone-600 mb-1">Position</label>
+              <input type="text" value="${escapeHtml(rec.position)}"
+                oninput="livePatchRecord(${rec.id}, 'position', this.value)"
+                class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white font-semibold text-stone-900 focus:border-indigo-600 outline-none" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block font-bold text-stone-600 mb-1">Device</label>
+                <select onchange="livePatchRecord(${rec.id}, 'deviceType', this.value)"
+                  class="w-full px-2.5 py-2 rounded-xl border border-stone-300 bg-white font-semibold text-stone-900 outline-none">
+                  <option value="Laptop" ${rec.deviceType === 'Laptop' ? 'selected' : ''}>Laptop</option>
+                  <option value="Desktop Computer" ${rec.deviceType === 'Desktop Computer' ? 'selected' : ''}>Desktop PC</option>
+                </select>
+              </div>
+              <div>
+                <label class="block font-bold text-stone-600 mb-1">Device ID</label>
+                <input type="text" value="${escapeHtml(rec.deviceId)}"
+                  oninput="livePatchRecord(${rec.id}, 'deviceId', this.value.toUpperCase())"
+                  class="w-full px-2.5 py-2 rounded-xl border border-stone-300 bg-white font-mono font-bold uppercase text-stone-900 outline-none" />
+              </div>
+            </div>
+          </div>
+
+          <!-- PC Telegram Live Controls -->
+          <div class="p-3 rounded-xl bg-white border border-stone-200 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-stone-700">Uses Telegram on Computer</span>
+              <select onchange="livePatchRecord(${rec.id}, 'pcTelegram', this.value, true)"
+                class="px-2.5 py-1 rounded-lg border border-stone-300 font-bold bg-stone-50 outline-none">
+                <option value="Yes" ${rec.pcTelegram === 'Yes' ? 'selected' : ''}>Yes</option>
+                <option value="No" ${rec.pcTelegram === 'No' ? 'selected' : ''}>No</option>
+              </select>
+            </div>
+            ${rec.pcTelegram === 'Yes' ? `
+              <input type="text" placeholder="What do they use Telegram for?" value="${escapeHtml(rec.pcTelegramReason || '')}"
+                oninput="livePatchRecord(${rec.id}, 'pcTelegramReason', this.value)"
+                class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-stone-50 focus:bg-white outline-none" />
+            ` : ''}
+          </div>
+
+          <!-- Company Phone Live Controls -->
+          ${phoneEligible ? `
+            <div class="p-3 rounded-xl bg-white border border-amber-200 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-amber-900">Company Phone (${escapeHtml(rec.department)})</span>
+                <select onchange="livePatchRecord(${rec.id}, 'usesCompanyPhone', this.value, true)"
+                  class="px-2.5 py-1 rounded-lg border border-amber-300 font-bold bg-amber-50 text-amber-900 outline-none">
+                  <option value="Yes" ${rec.usesCompanyPhone === 'Yes' ? 'selected' : ''}>Yes</option>
+                  <option value="No" ${rec.usesCompanyPhone !== 'Yes' ? 'selected' : ''}>No</option>
+                </select>
+              </div>
+              ${rec.usesCompanyPhone === 'Yes' ? `
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input type="text" placeholder="Phone Number / Account..." value="${escapeHtml(rec.phoneAccount || '')}"
+                    oninput="livePatchRecord(${rec.id}, 'phoneAccount', this.value)"
+                    class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-stone-50 focus:bg-white outline-none" />
+                  <input type="text" placeholder="What is the phone used for?" value="${escapeHtml(rec.phoneReason || '')}"
+                    oninput="livePatchRecord(${rec.id}, 'phoneReason', this.value)"
+                    class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-stone-50 focus:bg-white outline-none" />
+                </div>
+              ` : ''}
+            </div>
+          ` : `
+            <div class="px-3 py-2 rounded-xl bg-stone-100 text-stone-500 text-[11px]">
+              Company phone question is skipped automatically for <strong>${escapeHtml(rec.department)}</strong>.
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function livePatchRecord(recordId, field, value, structuralChange = false) {
+      const record = recordsCache.find((item) => item.id === recordId);
+      if (!record) return;
+      const before = { ...record };
+      record[field] = value;
+
+      adminWriteQueue = adminWriteQueue.then(async () => {
+        const saved = await apiRequest(`/api/responses/${recordId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ [field]: value })
+        });
+        const current = recordsCache.find((item) => item.id === recordId);
+        if (current) {
+          Object.keys(saved).forEach((key) => {
+            if (key === field || current[key] === before[key]) current[key] = saved[key];
+          });
+        }
+        databaseUnavailable = false;
+        lastWriteSucceeded = true;
+        clearStorageWarning();
+        if (structuralChange) syncAllViews(false, true);
+      }).catch((error) => {
+        reportApiFailure(error, `Failed to update response ${recordId}`);
+      });
+    }
+
+    function startInlineEdit(recordId) {
+      inlineEditingRecordId = recordId;
+      renderResponsesList();
+    }
+
+    async function stopInlineEdit() {
+      await adminWriteQueue;
+      if (!databaseUnavailable) await refreshAdminResponses();
+      const editedRecord = recordsCache.find((record) => record.id === inlineEditingRecordId);
+      if (editedRecord) {
+        if (
+          !editedRecord.fullName.trim() ||
+          !editedRecord.department.trim() ||
+          !editedRecord.position.trim() ||
+          !editedRecord.deviceId.trim()
+        ) {
+          triggerToast('Complete the name, department, role, and device ID before finishing.', '👆');
+          return;
+        }
+        if (editedRecord.pcTelegram === 'Yes' && !editedRecord.pcTelegramReason.trim()) {
+          triggerToast('Add a computer Telegram purpose before finishing this edit.', '👆');
+          return;
+        }
+        if (
+          hasCompanyPhoneBranch(editedRecord.department) &&
+          editedRecord.usesCompanyPhone === 'Yes' &&
+          (!editedRecord.phoneAccount.trim() || !editedRecord.phoneReason.trim())
+        ) {
+          triggerToast('Add the company phone account and purpose before finishing this edit.', '👆');
+          return;
+        }
+      }
+
+      inlineEditingRecordId = null;
+      renderResponsesList();
+      if (lastWriteSucceeded) {
+        triggerToast('Changes saved', '✅');
+      }
+    }
+
+    function quickTogglePcTelegram(recordId) {
+      const records = loadRecords();
+      const idx = records.findIndex((r) => r.id === recordId);
+      if (idx < 0) return;
+
+      const nextVal = records[idx].pcTelegram === 'Yes' ? 'No' : 'Yes';
+      records[idx].pcTelegram = nextVal;
+      if (nextVal === 'Yes' && !records[idx].pcTelegramReason) {
+        inlineEditingRecordId = recordId;
+      }
+      recordsCache = records;
+      syncAllViews(true, true);
+      livePatchRecord(recordId, 'pcTelegram', nextVal, true);
+    }
+
+    function quickToggleCompanyPhone(recordId) {
+      const records = loadRecords();
+      const idx = records.findIndex((r) => r.id === recordId);
+      if (idx < 0) return;
+
+      const nextVal = records[idx].usesCompanyPhone === 'Yes' ? 'No' : 'Yes';
+      records[idx].usesCompanyPhone = nextVal;
+      if (nextVal === 'Yes' && !records[idx].phoneAccount) {
+        inlineEditingRecordId = recordId;
+      }
+      recordsCache = records;
+      syncAllViews(true, true);
+      livePatchRecord(recordId, 'usesCompanyPhone', nextVal, true);
+    }
+
+    async function deleteRecordById(recordId) {
+      await adminWriteQueue;
+      if (databaseUnavailable) {
+        triggerToast('Verify the database connection before deleting a response.', '⚠️');
+        return;
+      }
+
+      const idx = recordsCache.findIndex((r) => r.id === recordId);
+      if (idx < 0) return;
+      const removed = recordsCache[idx];
+      const wasInlineEditing = inlineEditingRecordId === recordId;
+      try {
+        await apiRequest(`/api/responses/${recordId}`, { method: 'DELETE' });
+        recordsCache.splice(idx, 1);
+        if (wasInlineEditing) inlineEditingRecordId = null;
+        syncAllViews(false, true);
+        await refreshPublicStats(true);
+      } catch (error) {
+        reportApiFailure(error, `Failed to delete response ${recordId}`);
+        return;
+      }
+      if (removed) triggerToast(`Removed ${removed.fullName}`, '🗑️');
+    }
+
+    function loadRecordIntoCardDeck(recordId) {
+      const rec = loadRecords().find((r) => r.id === recordId);
+      if (!rec) return;
+
+      const parsedTgPills = [];
+      const customTgNotes = [];
+      if (rec.pcTelegramReason) {
+        rec.pcTelegramReason.split(';').map((s) => s.trim()).filter(Boolean).forEach((item) => {
+          if (PC_TELEGRAM_PILLS.includes(item)) parsedTgPills.push(item);
+          else customTgNotes.push(item);
+        });
+      }
+
+      const parsedPhonePills = [];
+      const customPhoneNotes = [];
+      if (rec.phoneReason) {
+        rec.phoneReason.split(';').map((s) => s.trim()).filter(Boolean).forEach((item) => {
+          if (PHONE_PURPOSE_PILLS.includes(item)) parsedPhonePills.push(item);
+          else customPhoneNotes.push(item);
+        });
+      }
+
+      state = {
+        editingRecordId: rec.id,
+        department: rec.department,
+        fullName: rec.fullName,
+        position: rec.position,
+        deviceType: rec.deviceType || 'Laptop',
+        deviceId: rec.deviceId || '',
+        pcTelegram: rec.pcTelegram || 'No',
+        pcTelegramPills: parsedTgPills,
+        pcTelegramNote: customTgNotes.join('; '),
+        usesCompanyPhone: rec.usesCompanyPhone || 'No',
+        phoneAccount: rec.phoneAccount || '',
+        phonePurposePills: parsedPhonePills,
+        phonePurposeNote: customPhoneNotes.join('; ')
+      };
+
+      closeResponsesDrawer();
+      navigateCard('CARD_2', 'forward');
+      triggerToast(`Editing ${rec.fullName}'s answers`, '✏️');
+    }
+
+    function showClearConfirmation() {
+      if (loadRecords().length === 0) return;
+      document.getElementById('clearConfirmBanner').classList.remove('hidden');
+    }
+
+    function hideClearConfirmation() {
+      document.getElementById('clearConfirmBanner').classList.add('hidden');
+    }
+
+    async function executeClearAll() {
+      await adminWriteQueue;
+      if (databaseUnavailable) {
+        triggerToast('Verify the database connection before clearing responses.', '⚠️');
+        return;
+      }
+
+      try {
+        await apiRequest('/api/responses', { method: 'DELETE' });
+        inlineEditingRecordId = null;
+        recordsCache = [];
+        recordsLoaded = true;
+        databaseUnavailable = false;
+        lastWriteSucceeded = true;
+        clearStorageWarning();
+        syncAllViews(false, true);
+        await refreshPublicStats(true);
+      } catch (error) {
+        reportApiFailure(error, 'Failed to clear responses');
+        return;
+      }
+      hideClearConfirmation();
+      triggerToast('Cleared all saved responses', '🗑️');
+    }
+
+    /* ============================================================
+       EXCEL (.XLSX) & OFFLINE CSV EXPORT
+       ============================================================ */
+    async function exportToExcel() {
+      if (!adminAuthenticated) {
+        showAdminLogin();
+        return;
+      }
+      await adminWriteQueue;
+      if (!recordsLoaded && !await refreshAdminResponses()) return;
+
+      const records = loadRecords();
+      if (databaseUnavailable) {
+        triggerToast('Shared responses could not be loaded, so nothing was exported.', '⚠️');
+        return;
+      }
+      if (records.length === 0) {
+        triggerToast('No responses to export yet', 'ℹ️');
+        return;
+      }
+
+      const formattedRows = records.map((r) => ({
+        'Submitted At': r.timestamp,
+        'Full Name': r.fullName,
+        'Department': r.department,
+        'Position': r.position,
+        'Device Type': r.deviceType,
+        'Computer / Laptop ID': r.deviceId,
+        'Uses Telegram on PC': r.pcTelegram,
+        'Telegram Purpose': r.pcTelegramReason,
+        'Uses Company Phone': r.usesCompanyPhone,
+        'Phone Account / Number': r.phoneAccount,
+        'Company Phone Purpose': r.phoneReason
+      }));
+
+      const today = new Date().toISOString().slice(0, 10);
+
+      if (typeof XLSX !== 'undefined') {
+        try {
+          const ws = XLSX.utils.json_to_sheet(formattedRows);
+          ws['!cols'] = [
+            { wch: 18 }, // Submitted At
+            { wch: 22 }, // Full Name
+            { wch: 22 }, // Department
+            { wch: 22 }, // Position
+            { wch: 18 }, // Device Type
+            { wch: 20 }, // Computer / Laptop ID
+            { wch: 20 }, // Uses Telegram on PC
+            { wch: 34 }, // Telegram Purpose
+            { wch: 20 }, // Uses Company Phone
+            { wch: 26 }, // Phone Account / Number
+            { wch: 32 }  // Company Phone Purpose
+          ];
+
+          const wb = XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(wb, ws, 'Office_CheckIn_Responses');
+          XLSX.writeFile(wb, `Office_CheckIn_${today}.xlsx`);
+          triggerToast(`Downloaded ${records.length} rows (.xlsx)`, '📊');
+          return;
+        } catch (err) {
+          console.error('XLSX error, falling back to CSV:', err);
+        }
+      }
+
+      // Offline CSV Fallback
+      const headers = Object.keys(formattedRows[0]);
+      const csv = [
+        headers.join(','),
+        ...formattedRows.map((row) =>
+          headers.map((h) => `"${String(row[h] ?? '').replace(/"/g, '""')}"`).join(',')
+        )
+      ].join('\n');
+
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `Office_CheckIn_${today}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      triggerToast(`Downloaded ${records.length} rows (.csv)`, '📄');
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    async function initializeApplication() {
+      renderDeckContent();
+      initPhysicalCardDrag();
+      document.getElementById('surveyPinForm').addEventListener('submit', submitSurveyPin);
+      document.getElementById('adminLoginForm').addEventListener('submit', submitAdminPassword);
+      document.getElementById('cancelAdminLogin').addEventListener('click', hideAdminLogin);
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && !document.getElementById('adminLoginDialog').classList.contains('hidden')) {
+          hideAdminLogin();
+        }
+      });
+
+      try {
+        const status = await apiRequest('/api/session');
+        if (status.surveyAuthenticated) {
+          await apiRequest('/api/health');
+          surveyAuthenticated = true;
+          document.getElementById('surveyAccessGate').classList.add('hidden');
+        }
+        adminAuthenticated = status.adminAuthenticated;
+        await refreshPublicStats();
+      } catch (error) {
+        reportApiFailure(error, 'Failed to initialize survey session');
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', initializeApplication);
+  </script>
+</body>
+</html>
